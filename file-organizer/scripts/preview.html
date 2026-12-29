@@ -1,0 +1,66 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>整理预览 · 电脑文件整理大师</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff3f5;color:#152f44;font:14px/1.6 "Microsoft YaHei",sans-serif}main{max-width:1340px;padding:24px;margin:auto}header{padding:24px 30px;background:#102d43;color:white;border-radius:18px}h1{font-size:27px;margin:7px 0}header b{color:#7ee8c2;letter-spacing:2px;font-size:12px}header div{color:#c1d7e2}aside{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0}article,section,details{background:white;border:1px solid #dae3e6;border-radius:14px;padding:16px}strong{font-size:26px;display:block}article:nth-child(2){color:#087462}article:nth-child(3){color:#ae5315}details{margin:12px 0}nav,.line,footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px}nav{margin-bottom:12px}button,input,textarea,select{font:inherit;color:inherit;background:white;border:1px solid #c6d2d9;border-radius:8px;padding:7px 10px}button,select,summary{cursor:pointer}button:hover{background:#e7f5ef}button.primary{background:#086653;color:white}#save{margin-left:auto}button:disabled{opacity:.45;cursor:default}input[type=checkbox]{accent-color:#007858;width:18px;height:18px;vertical-align:middle}#scroll{max-height:64vh;overflow:auto}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:10px;border-bottom:1px solid #e9eff1;overflow-wrap:anywhere}td{max-width:235px}th{background:#f0f5f6;white-space:nowrap}thead{position:sticky;top:0;z-index:1}small,#count,#score{display:block;color:#526b7a}small{margin-top:4px}#score{margin:8px 0;color:#146a5e}.photo{display:block;padding:0;width:95px;height:74px;overflow:hidden;background:#edf1f4;cursor:zoom-in}.photo img{width:100%;height:100%;object-fit:contain}.flag{color:#a64f10}.done{color:#006455}textarea{width:100%;min-height:88px}#panel{padding:10px;background:#f2f7f7;margin-bottom:12px}dialog{width:min(1100px,96vw);max-height:96vh;padding:16px;border:0;border-radius:16px;color:inherit}dialog::backdrop{background:#091c2cdc}#title{flex:1;min-width:160px;overflow-wrap:anywhere}#stage{margin:12px 0;height:58vh;overflow:auto;background:#102131;border-radius:10px;display:grid}#big{margin:auto;max-width:100%;max-height:58vh;cursor:zoom-in}#big.zoom{max-height:none;max-width:none;width:170%;cursor:zoom-out}#group{margin:12px 0;overflow-wrap:anywhere}#note{margin-right:auto}#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(188px,1fr));gap:12px}#cards[hidden],#scroll[hidden]{display:none}.card{padding:10px;border:1px solid #d3dfe5;border-radius:12px;overflow-wrap:anywhere}.card .photo{width:100%;height:150px;margin-bottom:8px}.card select{width:100%}.card label{display:block;margin:7px 0}.card b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#area{min-height:36px}#msg{color:#a24112}
+@media(max-width:720px){main{padding:8px}header{padding:16px}aside{grid-template-columns:1fr 1fr}section{padding:10px}#save{margin:0}#stage{height:45vh}#big{max-height:45vh}}
+</style>
+<main><header><b>小工具研究所　 /　 FILE ORGANIZER　1.3</b><h1>整理预览</h1><div id="notice"></div></header>
+<aside id="stats"></aside>
+<details><summary id="groups"></summary><div id="group"></div></details>
+<section><nav><button id="mode">图片画廊</button><input id="search" type="search" placeholder="搜索文件、编号、分类" aria-label="搜索">
+<select id="filter" aria-label="状态"><option value="">全部状态</option><option value="check">待复核</option><option value="reviewed">已核对</option><option value="hold">保护</option><option value="chosen">已选</option><option value="dup">重复组</option><option value="changed">已改分类</option></select>
+<button id="none">排除筛选结果</button><button id="reset">重置</button><button id="restore">恢复清单</button><button class="primary" id="save">生成选择清单</button></nav>
+<div id="panel" hidden><div id="hint"></div><textarea id="output" aria-label="清单 JSON" spellcheck="false"></textarea><button id="load">确认恢复</button><span id="msg"></span></div>
+<div id="area"><span id="count"></span><span id="score"></span></div>
+<div id="cards" hidden></div><div id="scroll"><table><thead><tr><th>纳入</th><th id="pic">预览</th><th>文件</th><th>原分类与依据</th><th>模型候选</th><th>目标分类</th><th>复核</th></tr></thead><tbody id="list"></tbody></table></div>
+<p>改分类和确认分类都不会自动勾选。保护项始终留在原位。生成清单后仍需重新预览并明确确认，网页不会移动文件。</p></section></main>
+<dialog id="viewer" aria-labelledby="title"><div class="line"><b id="title"></b><button id="prev">← 上一张</button><button id="next">下一张 →</button><button id="zoom">放大</button><button id="close">关闭 Esc</button></div>
+<div id="stage"><img id="big" alt="放大预览"></div><footer><div id="note"></div><div id="edit"></div><div id="verify"></div><label id="include"></label></footer></dialog>
+<script>
+const data=@DATA@, $=id=>document.getElementById(id),rows=data.rows,dup=new Set(data.duplicates.flat());
+const el=(tag,t='')=>{let e=document.createElement(tag);e.textContent=t;return e};
+let gallery=false,current,album=[],dirty=false;
+$('notice').textContent=data.private?'私有离线页面 · 含文件名和图片，请勿分享。点击缩略图放大，使用方向键切换。':'脱敏模式 · 不含原名和图片。编号仅适用于本批次。';
+$('groups').textContent='相同内容 '+data.duplicates.length+' 组　 /　疑似版本 '+data.versions.length+' 组　 /　查看跳过项';
+$('group').textContent='重复：'+data.duplicates.map(g=>g.join('、')).join(' / ')+'　版本：'+data.versions.map(g=>g.join('、')).join(' / ')+'　跳过：'+Object.entries(data.skip).map(([k,v])=>k+' '+v).join('，');
+$('pic').hidden=!data.private;$('mode').hidden=!rows.some(d=>d.thumb);
+function reset(){for(let d of rows){d.on=!d.hold&&!d.excluded;d.dest=d.selected||d.category;d.ok=!!d.reviewed}dirty=false;$('search').value='';$('filter').value='';$('panel').hidden=true;$('output').value='';draw()}
+function visible(){let q=$('search').value.trim().toLowerCase(),f=$('filter').value;return rows.filter(d=>(!gallery||d.thumb)&&(!f||({check:d.check&&!d.ok,reviewed:d.ok,hold:d.hold,chosen:d.on,dup:dup.has(d.id),changed:d.dest!==d.category})[f])&&[d.id,d.name,d.category,d.dest,d.evidence,d.suggestion,d.suffix].join(' ').toLowerCase().includes(q))}
+function changed(){dirty=true;$('panel').hidden=true;$('output').value='';draw();if($('viewer').open)controls()}
+function choice(d){
+let c=el('input');c.type='checkbox';c.disabled=d.hold;c.checked=d.on;c.setAttribute('aria-label','纳入 '+d.id);c.onchange=()=>{d.on=c.checked;changed()};return c}
+function target(d){if(d.hold)return el('span','保护 · '+d.evidence);
+let s=el('select');s.setAttribute('aria-label','分类 '+d.id);for(let opt of d.options)s.add(new Option(opt,opt));s.value=d.dest;s.onchange=()=>{d.dest=s.value;d.ok=true;changed()};return s}
+function verify(d){if(d.hold)return el('span','留在原位');let v=el('button',d.ok?(d.dest!==d.category?'已纠正 ✓':'已核对 ✓'):d.check?'待复核 · 确认':'确认分类');v.className=d.ok?'done':d.check?'flag':'';v.onclick=()=>{d.ok=!d.ok;changed()};return v}
+function photo(d){if(!d.thumb)return el('small',d.unavailable?'不可预览':'—');let btn=el('button'),img=el('img');btn.className='photo';img.loading='lazy';img.alt='查看 '+d.id;img.src='data:image/jpeg;base64,'+d.thumb;btn.append(img);btn.onclick=()=>{album=visible().filter(x=>x.thumb);openPic(d)};return btn}
+function controls(){let d=current;$('edit').replaceChildren(target(d));$('verify').replaceChildren(verify(d));$('include').replaceChildren(choice(d),' 纳入整理');$('note').textContent='原分类 '+d.category+' · 模型建议 '+(d.suggestion||'无')+(d.second?' / 备选 '+d.second:'')}
+function openPic(d){current=d;$('title').textContent=(album.indexOf(d)+1)+' / '+album.length+'　'+d.name;$('big').src='data:image/jpeg;base64,'+d.large;$('big').className='';$('zoom').textContent='放大';$('prev').disabled=album.indexOf(d)===0;$('next').disabled=album.at(-1)===d;controls();if(!$('viewer').open)$('viewer').showModal()}
+$('next').onclick=()=>openPic(album[album.indexOf(current)+1]);$('prev').onclick=()=>openPic(album[album.indexOf(current)-1]);
+$('big').onclick=$('zoom').onclick=()=>{$('zoom').textContent=$('big').classList.toggle('zoom')?'适应窗口':'放大'};
+$('close').onclick=()=>$('viewer').close();$('viewer').onkeydown=e=>{if(e.target.tagName==='SELECT')return;if(e.key==='ArrowLeft')$('prev').click();if(e.key==='ArrowRight')$('next').click()};
+function draw(){
+let chosen=rows.filter(d=>d.on),v=visible(),checked=rows.filter(d=>d.ok&&d.suggestion),hits=checked.filter(d=>d.suggestion===d.dest).length;
+$('stats').replaceChildren();
+for(let [k,n] of [['识别文件',rows.length],['已选 · '+(chosen.reduce((a,d)=>a+d.bytes,0)/1048576).toFixed(1)+' MiB',chosen.length],['待复核',rows.filter(d=>d.check&&!d.ok).length],['保护不动',rows.filter(d=>d.hold).length]]){
+let a=el('article',k);a.append(el('strong',n));$('stats').append(a)}
+$('count').textContent='显示 '+v.length+' 项　·　已核对 '+rows.filter(d=>d.ok).length+'　·　改分类 '+rows.filter(d=>d.dest!==d.category).length;
+$('score').textContent=checked.length?'已核对样本中，模型首选与人工分类一致 '+hits+' / '+checked.length+'（'+(100*hits/checked.length).toFixed(1)+'%）':'确认分类或更改目标后，可查看已核对样本的模型一致率。';
+$('list').replaceChildren();$('cards').replaceChildren();$('cards').hidden=!gallery;$('scroll').hidden=gallery;$('mode').textContent=gallery?'全部列表':'图片画廊';
+for(let d of v){let info=d.id+' · '+d.suffix+' · '+(d.bytes/1048576).toFixed(2)+' MiB'+(dup.has(d.id)?' · 重复':'');
+if(gallery){let a=el('div'),l=el('label');a.className='card';l.append(choice(d),' 纳入整理');a.append(photo(d),el('b',d.name),el('small',info),el('small','建议 '+(d.suggestion||d.category)),target(d),l,verify(d));$('cards').append(a);continue}
+let tr=el('tr'),cell=t=>{let e=el('td',t);tr.append(e);return e};
+cell().append(choice(d));if(data.private)cell().append(photo(d));
+cell(d.name||d.id).append(el('small',info));cell(d.category).append(el('small',d.evidence));
+cell(d.suggestion||'—').append(el('small',[d.model,d.second,d.reader].filter(Boolean).join(' / ')));
+cell().append(target(d));cell().append(verify(d));$('list').append(tr)}}
+$('mode').onclick=()=>{gallery=!gallery;draw()};$('filter').onchange=draw;$('search').oninput=draw;$('reset').onclick=()=>{if(!dirty||confirm('放弃本页修改并重置？'))reset()};$('none').onclick=()=>{for(let d of visible())d.on=false;changed()};
+const editable=rows.filter(d=>!d.hold);
+function panel(edit){$('panel').hidden=false;$('load').hidden=!edit;$('output').readOnly=!edit;$('output').value='';$('msg').textContent='';$('hint').textContent=edit?'粘贴同一批次的清单，恢复会替换本页选择。':'请复制完整 JSON 保存到 D 盘或交给 Codex。关闭页面前记得复制。清单含编号和分类，不含图片和文件名。'}
+$('save').onclick=()=>{panel(false);let items={},review={};for(let d of editable){items[d.id]=d.on?d.dest:null;review[d.id]=[d.dest,d.ok]}$('output').value=JSON.stringify({stamp:data.stamp,items,review});$('output').select()};
+$('restore').onclick=()=>{panel(true);$('output').focus()};
+$('load').onclick=()=>{try{let {stamp,items,review}=JSON.parse($('output').value);if(stamp!==data.stamp||Object.keys(items).length!==editable.length||Object.keys(review).length!==editable.length)throw Error();
+for(let d of editable){let [v,ok]=review[d.id];if(!d.options.includes(v)||typeof ok!=='boolean'||(items[d.id]!==null&&items[d.id]!==v))throw Error()}
+for(let d of editable){[d.dest,d.ok]=review[d.id];d.on=items[d.id]!==null}changed()}catch{$('msg').textContent='批次或分类无效，原选择已保留。'}};
+reset()
+</script></html>
