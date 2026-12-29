@@ -1,0 +1,4 @@
+interface:
+  display_name: "电脑文件整理大师"
+  short_description: "预览散文件分类、重复内容与版本候选，确认后整理并支持撤销"
+  default_prompt: "使用 $file-organizer 预览指定文件夹的整理方案，等待确认后再移动。"
